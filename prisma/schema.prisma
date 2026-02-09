@@ -1,0 +1,147 @@
+// SideQuests.io Database Schema
+// Backend & Data Architecture for Quest-based mobile-first app
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================
+// CORE ENTITIES
+// ============================================
+
+model User {
+  id               String   @id @default(uuid())
+  authProviderId   String   @unique @map("auth_provider_id") // e.g., "google-oauth2|12345"
+  createdAt        DateTime @default(now()) @map("created_at")
+  lastActiveAt     DateTime @updatedAt @map("last_active_at")
+
+  // Profile
+  username         String?  @unique
+  photoUrl         String?  @map("photo_url")
+  instagramHandle  String?  @map("instagram_handle")
+  tiktokHandle     String?  @map("tiktok_handle")
+  snapchatHandle   String?  @map("snapchat_handle")
+
+  // Relations
+  createdQuests    Quest[]           @relation("QuestCreator")
+  questStates      UserQuestState[]
+  questEvents      QuestEvent[]
+
+  @@index([authProviderId])
+  @@map("users")
+}
+
+model Quest {
+  id          String      @id @default(uuid())
+  creatorId   String      @map("creator_id")
+  title       String
+  description String      @db.Text
+  status      QuestStatus @default(DRAFT)
+  version     Int         @default(1) // Optimistic concurrency control
+  createdAt   DateTime    @default(now()) @map("created_at")
+
+  // Relations
+  creator     User             @relation("QuestCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  breadcrumbs Breadcrumb[]
+  userStates  UserQuestState[]
+  events      QuestEvent[]
+
+  @@index([creatorId])
+  @@index([status])
+  @@map("quests")
+}
+
+model Breadcrumb {
+  id               String           @id @default(uuid())
+  questId          String           @map("quest_id")
+  sequenceOrder    Int              @map("sequence_order") // 1-based index
+  content          Json             // { "text": "...", "image_url": "..." }
+  verificationType VerificationType @map("verification_type")
+  verificationData Json             @map("verification_data") // Hashed QR token, GPS coords, etc.
+  isTerminal       Boolean          @default(false) @map("is_terminal") // Final step?
+
+  // Relations
+  quest  Quest        @relation(fields: [questId], references: [id], onDelete: Cascade)
+  events QuestEvent[]
+
+  @@unique([questId, sequenceOrder])
+  @@index([questId])
+  @@map("breadcrumbs")
+}
+
+model UserQuestState {
+  id                       String           @id @default(uuid())
+  userId                   String           @map("user_id")
+  questId                  String           @map("quest_id")
+  currentBreadcrumbSeq     Int              @default(1) @map("current_breadcrumb_sequence")
+  status                   QuestStateStatus @default(NOT_STARTED)
+  startedAt                DateTime?        @map("started_at")
+  completedAt              DateTime?        @map("completed_at")
+  lastUpdatedAt            DateTime         @updatedAt @map("last_updated_at")
+
+  // Relations
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quest Quest @relation(fields: [questId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, questId])
+  @@index([userId])
+  @@index([questId])
+  @@index([status])
+  @@map("user_quest_states")
+}
+
+model QuestEvent {
+  id              String    @id @default(uuid())
+  userId          String    @map("user_id")
+  questId         String    @map("quest_id")
+  breadcrumbId    String?   @map("breadcrumb_id")
+  eventType       EventType @map("event_type")
+  idempotencyKey  String    @unique @map("idempotency_key") // Client-generated or derived
+  payload         Json      // Metadata, location snapshot (if consented)
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  // Relations
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quest      Quest       @relation(fields: [questId], references: [id], onDelete: Cascade)
+  breadcrumb Breadcrumb? @relation(fields: [breadcrumbId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([questId])
+  @@index([idempotencyKey])
+  @@index([createdAt])
+  @@map("quest_events")
+}
+
+// ============================================
+// ENUMS
+// ============================================
+
+enum QuestStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum VerificationType {
+  QR_SCAN
+  GPS_PROXIMITY
+  MANUAL_CODE
+}
+
+enum QuestStateStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
+
+enum EventType {
+  QUEST_START
+  BREADCRUMB_FOUND
+  QUEST_COMPLETE
+}

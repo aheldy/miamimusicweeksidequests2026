@@ -1,36 +1,109 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# SideQuests.io Backend Architecture
 
-## Getting Started
+Complete backend implementation for a mobile-first, QR-driven quest platform.
 
-First, run the development server:
+## Quick Start
 
+### Prerequisites
+- Node.js 18+
+- PostgreSQL database
+- Auth provider (Supabase/Clerk)
+
+### Setup
 ```bash
+# Install dependencies
+npm install
+
+# Configure environment
+cp .env.example .env
+# Edit .env with your DATABASE_URL
+
+# Apply database schema
+npx prisma migrate dev --name init
+
+# Generate Prisma client
+npx prisma generate
+
+# Start development server
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Architecture Overview
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Database Schema
+- **Users**: Minimal identity (auth provider ID only)
+- **Quests**: Adventure containers with status tracking
+- **Breadcrumbs**: Sequential steps with flexible verification
+- **UserQuestStates**: Progress tracking per user/quest
+- **QuestEvents**: Immutable audit log with idempotency
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+See [schema.prisma](file:///Users/Heldy/Desktop/SideQuests.io/prisma/schema.prisma) for full details.
 
-## Learn More
+### Core Logic
+- **Verification Engine** ([lib/verification.ts](file:///Users/Heldy/Desktop/SideQuests.io/lib/verification.ts))
+  - QR code validation (SHA-256 hashing)
+  - GPS proximity checks (Haversine formula)
+  - Manual code verification
+  - Atomic state transitions
 
-To learn more about Next.js, take a look at the following resources:
+### API Routes
+- `GET /api/quests` - List published quests
+- `GET /api/quests/:id` - Quest details + user progress
+- `POST /api/quests/:id/join` - Start quest (idempotent)
+- `POST /api/verify` - Universal verification endpoint
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Documentation
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- **[API Reference](file:///Users/Heldy/Desktop/SideQuests.io/docs/api.md)** - Complete endpoint documentation
+- **[Edge Cases](file:///Users/Heldy/Desktop/SideQuests.io/docs/edge-cases.md)** - Production considerations
+- **[Walkthrough](file:///Users/Heldy/.gemini/antigravity/brain/42e0aaf5-8b82-4cd6-82b5-1791c55a68dc/walkthrough.md)** - Implementation details
 
-## Deploy on Vercel
+## Key Features
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### Idempotency
+All state-changing operations use unique keys to prevent duplicate processing. Safe to retry failed requests.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### Privacy-First
+- No location tracking (verification only)
+- Minimal user data (auth ID only)
+- No social features or follower graphs
+
+### Anti-Cheat
+- Breadcrumbs revealed one at a time
+- Hashed verification tokens
+- Sequential progression enforcement
+
+### Mobile-Optimized
+- Latency-conscious API design
+- Offline-resilient with retry support
+- Minimal payload sizes
+
+## Production Checklist
+
+- [ ] Configure PostgreSQL database
+- [ ] Integrate auth provider (Supabase/Clerk)
+- [ ] Set up rate limiting middleware
+- [ ] Configure CORS for mobile app
+- [ ] Add monitoring/logging (Sentry, LogRocket)
+- [ ] Run security audit
+- [ ] Load testing (k6, Artillery)
+
+## Development
+
+### Database Migrations
+```bash
+# Create migration
+npx prisma migrate dev --name description
+
+# Apply to production
+npx prisma migrate deploy
+```
+
+### Prisma Studio
+```bash
+npx prisma studio
+# Opens GUI at http://localhost:5555
+```
+
+## License
+MIT
